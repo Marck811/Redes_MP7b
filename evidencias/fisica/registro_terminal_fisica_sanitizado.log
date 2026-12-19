@@ -1,0 +1,81 @@
+# ==============================================================================
+# Registro de terminal sanitizado — Validacion fisica MP7b (15/12/2026)
+# Interfaz fisica: wlan0 (4c:d5:77:64:cd:ad)
+# Cliente fisico:  telefono movil del grupo (ee:94:1d:64:47:ed)
+# NOTA: Todo material MSCHAPv2 (challenge, response, hashes) ha sido redactado.
+# ==============================================================================
+
+--- [1] Verificacion de capacidades de la tarjeta fisica (iw list) ---
+$ iw list | grep -A 8 "valid interface combinations"
+(sin salida: el driver no reporta combinaciones multi-AP simultaneas)
+
+$ iw list | grep -i -A 10 "Supported interface modes"
+        Supported interface modes:
+- IBSS
+- managed
+- AP
+- AP/VLAN
+- monitor
+        Band 1:
+                Capabilities: 0x196e
+                        HT20/HT40
+                        SM Power Save disabled
+                        RX HT20 SGI
+
+--- [2] Preparacion de wlan0 (liberacion de NetworkManager) ---
+$ sudo modprobe -r mac80211_hwsim 2>/dev/null
+$ iw dev
+phy#0
+        Interface wlan0
+                ifindex 2
+                wdev 0x1
+                addr 4c:d5:77:64:cd:ad
+                type managed
+$ sudo nmcli device disconnect wlan0 2>/dev/null
+Device 'wlan0' successfully disconnected.
+$ sudo nmcli device set wlan0 managed no
+$ sudo rfkill unblock wifi
+
+--- [3] Extracto academico sanitizado del Caso 1 (Evil Twin en wlan0) ---
+wlan0: interface state UNINITIALIZED->ENABLED
+wlan0: AP-ENABLED
+wlan0: STA ee:94:1d:64:47:ed IEEE 802.11: authenticated
+wlan0: STA ee:94:1d:64:47:ed IEEE 802.11: associated (aid 1)
+wlan0: CTRL-EVENT-EAP-STARTED ee:94:1d:64:47:ed
+wlan0: CTRL-EVENT-EAP-PROPOSED-METHOD vendor=0 method=1
+wlan0: CTRL-EVENT-EAP-PROPOSED-METHOD vendor=0 method=25
+wlan0: STA ee:94:1d:64:47:ed IEEE 802.1X: Identity received from STA: 'usuario-peap'
+
+mschapv2: Tue Dec 15 14:15:12 2026
+         username:      usuario-peap
+         challenge:     <REDACTED>
+         response:      <REDACTED>
+         jtr NETNTLM:   <REDACTED>
+         hashcat NETNTLM: <REDACTED>
+
+^Cwlan0: interface state ENABLED->DISABLED
+wlan0: AP-DISABLED
+wlan0: CTRL-EVENT-TERMINATING
+nl80211: deinit ifname=wlan0 disabled_11b_rates=0
+
+--- [4] Arranque defensivo de dnsmasq + hostapd sobre wlan0 ---
+$ sudo ip addr flush dev wlan0
+$ sudo ip addr add 10.77.0.1/24 dev wlan0
+$ sudo dnsmasq -i wlan0 --port=0 --dhcp-range=10.77.0.10,10.77.0.50,12h --no-daemon &
+$ sudo hostapd ~/MP7b/configs/hostapd-legitimo-real.conf
+dnsmasq: started, version 2.91 DNS disabled
+dnsmasq-dhcp: DHCP, IP range 10.77.0.10 -- 10.77.0.50, lease time 12h
+wlan0: RADIUS Authentication server 172.28.50.10:1812
+wlan0: interface state UNINITIALIZED->ENABLED
+wlan0: AP-ENABLED
+
+# Nota: Tras iniciar freeradius -X en el contenedor mp7b-radius e instalar
+# CA-MP7b-Local.crt y estudiante-mp7b.p12 en el telefono movil, se validaron
+# exitosamente Caso 2 (PEAP + CA) y Caso 3 (EAP-TLS + PMF obligatorio).
+# Ver capturas Screenshot_2026-12-15_14_40_57.png a 14_45_46.png.
+
+--- [5] Cierre del laboratorio y restauracion de wlan0 ---
+$ sudo pkill dnsmasq
+$ sudo ip addr flush dev wlan0
+$ sudo nmcli device set wlan0 managed yes
+dnsmasq: exiting on receipt of SIGTERM
