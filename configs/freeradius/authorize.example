@@ -1,0 +1,14 @@
+# ==============================================================================
+# FreeRADIUS — authorize.example (Plantilla sanitizada MP7b)
+# Ruta en contenedor: /etc/freeradius/3.0/mods-config/files/authorize
+# Nota: Las contraseñas reales de laboratorio fueron retiradas.
+# ==============================================================================
+
+# Cuenta empleada en pruebas PEAP del entorno virtual
+estudiante-peap Cleartext-Password := "<REEMPLAZAR_CONTRASENA_PRUEBA>"
+
+# Cuenta empleada en la validacion fisica con cliente movil
+usuario-peap Cleartext-Password := "<REEMPLAZAR_CONTRASENA_PRUEBA>"
+
+# Nota: En EAP-TLS (estudiante-mp7b) la autenticacion se realiza mediante
+# certificado digital emitido por CA-MP7b-Local, sin contraseña MSCHAPv2.

@@ -1,0 +1,31 @@
+# ==============================================================================
+# FreeRADIUS — clients.conf.example (Plantilla sanitizada MP7b)
+# Contenedor: mp7b-radius (172.28.50.10/24, gateway 172.28.50.1)
+# Nota: Reemplazar <REEMPLAZAR_SECRETO_RADIUS> antes de usar en laboratorio.
+# ==============================================================================
+
+client localhost {
+    ipaddr = 127.0.0.1
+    proto = *
+    secret = <REEMPLAZAR_SECRETO_LOCALHOST>
+    require_message_authenticator = yes
+    nas_type = other
+}
+
+# Host Kali Linux conectado mediante la red puente Docker 172.28.50.0/24
+client ap_mp7b_bridge {
+    ipaddr = 172.28.50.1
+    secret = <REEMPLAZAR_SECRETO_RADIUS>
+    shortname = ap-lab-mp7b
+    require_message_authenticator = yes
+    nas_type = other
+}
+
+# Subred puente Docker (permite pruebas desde wlan1 virtual o wlan0 fisico)
+client red_docker_mp7b {
+    ipaddr = 172.28.50.0/24
+    secret = <REEMPLAZAR_SECRETO_RADIUS>
+    shortname = bridge-mp7b
+    require_message_authenticator = yes
+    nas_type = other
+}
