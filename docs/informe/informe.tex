@@ -1,0 +1,437 @@
+\documentclass[11pt,conference,a4paper,onecolumn]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-nodecimaldot,es-noquoting]{babel}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,url,cite,tikz,float,setspace}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,babel}
+\graphicspath{{figuras/}}
+\urlstyle{same}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{2em}
+\setlength{\parskip}{1pt}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.04}
+\setstretch{1.15}
+\setlength{\intextsep}{5pt}
+\setlength{\textfloatsep}{6pt}
+% Datos a completar por el grupo antes de entregar:
+\newcommand{\aporteEddison}{Desarrollo de FreeRADIUS en la P6 y aporte de la referencia técnica para el montaje de autenticación.}
+\newcommand{\aporteAlfredo}{Integración de avances del informe, organización de evidencias y revisión de su presentación.}
+\newcommand{\porcMarcos}{33.33\,\%}
+\newcommand{\porcEddison}{33.33\,\%}
+\newcommand{\porcAlfredo}{33.33\,\%}
+\newcommand{\registroAutorizacion}{\textit{[Referencia a autorización y alcance acordado]}}
+\newcommand{\repoGrupo}{\textit{[URL del repositorio del grupo]}}
+
+\begin{document}
+% Completar los datos de portada antes de entregar.
+{\centering
+\thispagestyle{empty}
+\vspace*{1cm}
+\includegraphics[width=0.34\textwidth]{logo.png}\par
+\vspace{0.7cm}
+{\LARGE\bfseries Universidad de Cuenca\par}
+\vspace{0.3cm}
+{\large Facultad de Ingeniería\\Ingeniería en Telecomunicaciones\par}
+\vspace{1.2cm}
+{\large Manual de Prácticas de Redes Inalámbricas (INGE-00100)\par}
+\vspace{0.6cm}
+{\Large\bfseries MP7b: Evil Twin, KARMA y Construcción de la Defensa\par}
+\vspace{0.6cm}
+{\large Evaluación de seguridad WPA2-Enterprise en un laboratorio virtual y físico\par}
+\vfill
+\begin{tabular}{ll}
+\textbf{Integrantes:} & Eddison Espadero --- [Cédula]\\
+& Marcos Japa --- [Cédula]\\
+& Alfredo Tuza --- [Cédula]\\[6pt]
+\textbf{Grupo:} & 2\\
+\textbf{Docente:} & Dr. Fabián Astudillo-Salinas\\
+\textbf{Fecha:} & [Fecha de entrega]
+\end{tabular}
+\vfill
+Cuenca, Ecuador
+\par\clearpage}
+\setcounter{page}{1}
+\begin{center}
+{\LARGE\bfseries Evaluación de Evil Twin y mecanismos de defensa en una red WPA2-Enterprise}
+\end{center}
+\pagestyle{plain}
+\thispagestyle{plain}
+
+
+\section*{Resumen}
+Se evaluó la exposición de material de autenticación de una red WPA2-Enterprise ante Evil Twin y la eficacia de sus controles de defensa. El montaje inicial utilizó radios virtuales en Kali Linux, FreeRADIUS en Docker y una PKI local. Una segunda etapa incorporó la tarjeta Wi-Fi física del portátil y un Galaxy Note9. Los registros muestran material MSCHAPv2, una credencial experimental recuperada en seis segundos totales, rechazo de certificados no confiables, detección de SSID duplicados con Kismet y autenticación legítima mediante PEAP y EAP-TLS. La negociación de PMF obligatorio se comprobó en la simulación. A partir de los hallazgos se valoraron los riesgos mediante CVSS v3.1 y se diseñó un plan de seguridad institucional conforme a los cuatro indicadores ABET-SO2. Se distinguen las comprobaciones directas, los resultados reportados por el grupo y las limitaciones de la evidencia.
+\par\noindent\textbf{Palabras clave:} Evil Twin, WPA2-Enterprise, PEAP, EAP-TLS, PMF, WIDS.
+
+\section{Resumen ejecutivo}
+El riesgo principal no fue el cifrado de la red, sino la confianza que el cliente deposita en un servidor no verificado. En el escenario Evil Twin del laboratorio se obtuvo material de autenticación y se comprobó la recuperación de una credencial de prueba. En una red institucional, una configuración similar podría comprometer una identidad y los recursos a los que tiene acceso.
+
+Se recomienda corregir los perfiles de conexión en los primeros siete días, exigir PMF en equipos compatibles y migrar progresivamente a EAP-TLS. Los certificados individuales, la segmentación y un inventario actualizado de AP complementan estas medidas. Se propone un costo preventivo de USD 75 mensuales para el escenario académico estudiado; no es una cotización. Los administradores deben verificar el cumplimiento mediante registros de autenticación, inventario de AP y alertas del WIDS.
+
+\section{Introducción y objetivos}
+La práctica P6 introdujo la autenticación con IEEE 802.1X y FreeRADIUS. MP7b evalúa el riesgo de Evil Twin, la detección de AP no autorizados y la construcción de la defensa \cite{manual}. Sus objetivos son documentar la exposición de material MSCHAPv2 y la evaluación offline de una credencial experimental; contrastar la detección mediante Kismet; verificar los controles de confianza, EAP-TLS y PMF; y diseñar un plan integral conforme a ABET-SO2. El uso de un teléfono físico complementa el montaje virtual.
+
+\section{Fundamentos teóricos}
+Un Evil Twin suplanta la identidad de una red inalámbrica legítima. La coincidencia del SSID no autentica al AP ni al servidor RADIUS. KARMA y MANA se relacionan con el descubrimiento de redes conocidas y con las decisiones de conexión automática de los clientes. MITRE clasifica Evil Twin como T1557.004 \cite{mitre}.
+
+PEAP establece un túnel TLS antes de ejecutar MSCHAPv2. La protección de la fase interna depende de que el cliente autentique al servidor: debe verificar la cadena de confianza y el nombre esperado. EAP-TLS, en cambio, emplea certificados en ambos extremos \cite{eap,tls} y no utiliza una contraseña MSCHAPv2. PMF (IEEE 802.11w) protege determinadas tramas robustas de gestión después de establecer las claves. En el elemento RSN, MFPC indica capacidad y MFPR obligatoriedad \cite{wifi}. Un WIDS permite contrastar los dispositivos observados con un inventario autorizado y analizar sus características de seguridad \cite{nist}.
+
+\section{Sección técnica para el SOC}
+\subsection{Alcance, ética y metodología PTES}
+El alcance declarado por el grupo comprende exclusivamente Lab-MP7b, su servidor, las radios virtuales y el teléfono propio. Las pruebas se restringieron al laboratorio según lo reportado por el grupo. Debido a que no se disponía de los routers y adaptadores inalámbricos con las características requeridas por la guía, el ingeniero autorizó al grupo a sustituir el montaje físico inicial por una simulación con radios virtuales. Esta adaptación permitió mantener el alcance académico y analizar los mismos mecanismos de autenticación y defensa en un laboratorio controlado. La comprobación física posterior se documenta por separado. Se debe conservar el registro de autorización y alcance: \registroAutorizacion. No se publican contraseñas, claves privadas ni valores sensibles.
+
+Se organizó el reporte según las fases de PTES, adaptadas al carácter académico de MP7b: (i) definición del alcance y reglas de trabajo; (ii) reconocimiento e inventario de AP y mecanismos RSN; (iii) modelado de amenaza y análisis de la debilidad de confianza; (iv) evaluación experimental controlada y registro de resultados; (v) evaluación del impacto potencial, sin acceso a servicios ajenos; y (vi) remediación, contraste de controles y reporte. Las secciones siguientes documentan estas fases a partir de las evidencias disponibles.
+
+\subsection{Materiales, adaptación y topología}
+Kali Linux se ejecutó desde un USB persistente. Con autorización del docente y ante la falta de equipamiento requerido, se emplearon radios virtuales mediante \texttt{mac80211\_hwsim} durante la fase inicial. La segunda etapa utilizó la tarjeta Realtek RTL8821CE del portátil y un teléfono Galaxy Note9 propio, manteniendo el servidor y la PKI. En la fase física las configuraciones de AP se evaluaron sucesivamente sobre \texttt{wlan0}; no se utilizaron dos AP físicos simultáneos.
+
+FreeRADIUS se instaló en Ubuntu 24.04.5 LTS dentro del contenedor Docker \texttt{mp7b-radius}. La red puente 172.28.50.0/24 tiene puerta de enlace 172.28.50.1 y servidor 172.28.50.10. La Fig.~\ref{fig:topo} distingue ambas etapas. La comunicación Kali--contenedor registró 0\,\% de pérdidas y RTT medio de 0.069 ms.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[n/.style={draw,rounded corners=2pt,align=center,font=\small,text width=3.25cm,minimum height=0.8cm},>=Stealth]
+\node[n,text width=4.3cm] (r) at (0,2.4) {FreeRADIUS / PKI\\172.28.50.10};
+\node[n] (v) at (-4,0.8) {AP virtual\\\texttt{wlan1}};
+\node[n] (f) at (4,0.8) {AP físico\\\texttt{wlan0}};
+\node[n] (c) at (-4,-0.7) {Cliente virtual\\\texttt{wlan2 / wlan3}};
+\node[n] (p) at (4,-0.7) {Galaxy Note9\\10.77.0.32};
+\node[n] (m) at (0,-0.7) {Kismet / Tshark\\radios virtuales};
+\draw[<->] (r.south)--node[above left,font=\scriptsize]{RADIUS}(v.north);
+\draw[<->] (r.south)--node[above right,font=\scriptsize]{RADIUS}(f.north);
+\draw[<->,dashed] (v)--node[left,font=\scriptsize]{802.11 virtual}(c);
+\draw[<->,dashed] (f)--node[right,font=\scriptsize]{802.11 real}(p);
+\draw[dotted] (v)--(m);
+\end{tikzpicture}
+\caption{Infraestructura AAA compartida entre las etapas virtual y física, realizadas en momentos diferentes.}
+\label{fig:topo}
+\end{figure}
+Hostapd 2.11 y WPA Supplicant 2.11 proporcionaron el AP legítimo y el cliente virtual; Hostapd-wpe corresponde a la evaluación Evil Twin reportada por el grupo. Se emplearon Kismet 2023.07.R2 y Tshark 4.4.7 para monitoreo y captura, OpenSSL para la PKI y Dnsmasq 2.91 para la asignación de direcciones IP al teléfono en la fase física.
+
+\subsection{Línea base: AP legítimo y autenticación}
+El servidor RADIUS recibió las solicitudes por UDP 1812. Se generó una CA propia RSA-4096 (CA-MP7b-Local), un certificado de servidor RSA-2048 con SAN \texttt{radius.lab} y un certificado de cliente RSA-2048. La clave privada del cliente se generó en Kali. El AP legítimo, BSSID 02:00:00:00:00:00, operó en el canal 6 con SSID Lab-MP7b, WPA2-Enterprise, CCMP y PMF inicialmente opcional. La Fig.~\ref{fig:base} muestra la interfaz del AP y el estado de autenticación PEAP, que confirma el funcionamiento de la infraestructura antes de cambiar los perfiles.
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.56\linewidth}\centering
+\includegraphics[width=\linewidth,height=3.4cm,keepaspectratio]{ap_interfaz.png}\\[-1pt]{\footnotesize (a) Interfaz del AP legítimo.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.40\linewidth}\centering
+\includegraphics[width=\linewidth]{peap_legitimo.png}\\[-1pt]{\footnotesize (b) Estado de autenticación PEAP.}
+\end{minipage}
+\caption{Configuración del AP y comprobación de la autenticación legítima.}
+\label{fig:base}
+\end{figure}
+
+\section{Resultados experimentales}
+
+\subsection{Pasos 1 y 2: evaluación de Evil Twin}
+En la fase virtual, el grupo reportó la exposición de material de autenticación MSCHAPv2 ante un AP Enterprise no autorizado. El registro de Hostapd-wpe se presenta en la Fig.~\ref{fig:mschap}(a), con sus valores sensibles ocultos. La exposición de este material no equivale a transmitir una contraseña en texto claro ni implica que el cliente haya obtenido acceso a la red legítima.
+
+La bitácora indica que una primera evaluación offline virtual no recuperó la credencial de prueba y una segunda sí lo hizo; para ese segundo ensayo no se dispone de una captura del estado final. En la evaluación física, el registro final permite comprobar: una credencial de prueba recuperada de una evaluada, con inicio a las 14:38:11 y final a las 14:38:17 (seis segundos de tiempo total). El resultado corresponde a una credencial ficticia de baja resistencia y no se puede extrapolar a contraseñas robustas.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{registro_mschapv2.png}\\[-1pt]
+{\footnotesize (a) Registro virtual de autenticación, con valores ocultos.}\\[4pt]
+\includegraphics[width=\linewidth]{movil_recuperacion_estado.png}\\[-1pt]
+{\footnotesize (b) Estado final de la evaluación offline física (extractos).}
+\caption{Evidencias de exposición y recuperación de una credencial de prueba.}
+\label{fig:mschap}
+\end{figure}
+
+\subsection{Validación de CA y nombre del servidor}
+Al comparar con el perfil PEAP que valida el certificado, se observó una asociación inalámbrica inicial seguida del fallo TLS por CA no confiable. La Fig.~\ref{fig:ca} muestra que la fase interna no llegó a completarse. En una prueba complementaria, el certificado del servidor legítimo fue rechazado al no coincidir con el nombre esperado. Los dos resultados muestran por qué es necesario validar tanto la CA como la identidad del servidor.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\linewidth,height=3.2cm,keepaspectratio]{ca_rechazada.png}\\[-1pt]
+{\footnotesize (a) Error de confianza en el certificado.}\\[3pt]
+\includegraphics[width=\linewidth,height=1.5cm,keepaspectratio]{rechazo_dominio.png}\\[-1pt]
+{\footnotesize (b) Error de coincidencia del nombre.}
+\caption{Rechazo durante TLS: CA desconocida y dominio incorrecto.}
+\label{fig:ca}
+\end{figure}
+
+
+\subsection{Paso 3: detección con Kismet}
+El sensor permitió registrar dos BSSID asociados al SSID Lab-MP7b. El AP legítimo anunció seguridad Enterprise y un segundo AP de prueba anunció WPA2-PSK. Este escenario de detección con PSK fue distinto del ensayo Enterprise de exposición de credenciales. La Fig.~\ref{fig:kismet} muestra el inventario y los eventos generados durante la monitorización.
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{kismet_ssid.png}\\[-1pt]{\footnotesize (a) SSID duplicado.}\\[3pt]
+\includegraphics[width=0.85\linewidth]{kismet_bssid_resumen.png}\\[-1pt]
+{\footnotesize (b) BSSID y seguridad anunciada (extractos).}\\[3pt]
+\includegraphics[width=\linewidth]{kismet_alertas.png}\\[-1pt]{\footnotesize (c) Eventos de monitorización.}
+\caption{Detección de anomalías sobre radios virtuales mediante Kismet.}
+\label{fig:kismet}
+\end{figure}
+La captura \texttt{04\_ssid\_duplicado.pcapng} contiene 96 balizas de ambos AP en cinco segundos; el intervalo anunciado fue 100 TU (102.4 ms). El cliente Enterprise descartó el AP PSK por incompatibilidad del mecanismo de autenticación. BCASTDISCON puede relacionarse con desconexiones durante la prueba, mientras que ROOTUSER corresponde a la ejecución del sensor con privilegios y no demuestra un ataque. Un SSID duplicado no basta para declarar un AP malicioso: se debe contrastar el BSSID con el inventario y los parámetros RSN (Tabla~\ref{tab:93}).
+
+\begin{table}[H]\centering\caption{Señales del AP falso (Cuadro 9.3).}\label{tab:93}\small
+\begin{tabularx}{\linewidth}{L{3.4cm} L{2.0cm} Y}\toprule
+Señal & Observada & Método de comprobación\\\midrule
+BSSID no inventariado & Sí & Comparación de 02:00:00:00:01:00 con el AP autorizado.\\
+Potencia anómala & No evaluada & RSSI simulado; no se midió variación de potencia en la fase física.\\
+Secuencia de beacons & Parcial & 96 balizas registradas; no se analizaron los números de secuencia.\\
+Capacidades RSN distintas & Sí & Diferencias Enterprise/PSK y políticas PMF.\\
+Ausencia en WLC/registro & Parcial & Inventario local; no se implementó WLC.\\\bottomrule
+\end{tabularx}\end{table}
+
+\subsection{Paso 4: remediación mediante EAP-TLS y PMF}
+Con EAP-TLS, el cliente utilizó su certificado individual y validó la identidad del servidor mediante la CA del laboratorio. La Fig.~\ref{fig:eaptls} muestra el método EAP 13, estado COMPLETED y PMF negociado; el AP confirma que la estación está asociada, autenticada y autorizada. El estado MFP indica que la protección está activa en la asociación, no solo anunciada por el AP.
+\begin{figure}[H]\centering
+\begin{minipage}[c]{0.47\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.2cm,keepaspectratio]{eaptls_pmf.png}\\[-1pt]{\footnotesize (a) Estado del cliente.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.49\linewidth}\centering
+\includegraphics[width=\linewidth,height=3.6cm,keepaspectratio]{ap_estacion.png}\\[-1pt]{\footnotesize (b) Estado desde el AP.}
+\end{minipage}
+\caption{Autenticación EAP-TLS y negociación de PMF desde ambos extremos.}\label{fig:eaptls}
+\end{figure}
+En las balizas, PMF opcional se anunció con MFPC=1 y MFPR=0 (RSN 0x0080); al exigirlo, ambos bits quedaron activos (RSN 0x00c0), como se observa en la Fig.~\ref{fig:pmf}.
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{rsn_opcional.png}\\[-1pt]{\footnotesize (a) MFPC activo y MFPR desactivado.}\\[3pt]
+\includegraphics[width=0.85\linewidth]{rsn_obligatorio.png}\\[-1pt]{\footnotesize (b) Ambos indicadores activos.}
+\caption{Comparación de las capacidades RSN antes y después de la remediación.}\label{fig:pmf}
+\end{figure}
+Las pruebas negativas complementan esta comprobación (Fig.~\ref{fig:negativas}, Anexo A): el perfil sin PMF no encontró una red compatible y el perfil EAP-TLS sin clave privada falló al inicializar el método. La primera es una incompatibilidad previa a la asociación; la segunda es un rechazo local del método EAP. No se deben presentar ambos casos como rechazos del servidor RADIUS.
+
+
+Tras la remediación, el grupo reportó que el perfil EAP-TLS endurecido no estableció una conexión válida con el AP no autorizado. Las evidencias directas verifican autenticación mutua legítima, rechazo de CA/dominio, exigencia de PMF y fallo del cliente sin clave privada. No se conserva un registro completo de la misma prueba Evil Twin después de la migración. La Fig.~\ref{fig:final} del Anexo A contiene tramas de desautenticación registradas en la fase virtual. Aunque la bitácora indica que el cliente conservó la conexión, no se dispone del estado del cliente inmediatamente posterior a esas tramas. Por ello, la captura no demuestra por sí sola su descarte. PMF protege determinadas tramas de gestión de asociaciones establecidas, pero no garantiza disponibilidad absoluta.
+
+
+
+\subsection{Validación física con el teléfono móvil}
+\label{subsec:fisica}
+En la validación física, se trasladó la capa inalámbrica al adaptador Realtek RTL8821CE del portátil (\texttt{wlan0}). El Galaxy Note9 se conectó por radiofrecuencia real; se reutilizaron FreeRADIUS y la PKI del laboratorio. Dnsmasq proporcionó direccionamiento DHCP en la red 10.77.0.0/24, con rango 10.77.0.10--10.77.0.50. Según el grupo, se instaló la CA del laboratorio para PEAP y un certificado individual de cliente en formato PKCS\#12 para EAP-TLS.
+
+Se evaluaron tres escenarios de forma sucesiva. El primero corresponde a la evaluación Evil Twin física con Hostapd-wpe, reportada por el grupo; el resultado offline verificable se presentó en la Fig.~\ref{fig:mschap}(b). En el segundo, el AP legítimo registró el método EAP 25 (PEAP), la finalización del intercambio de claves y la asignación de 10.77.0.32 mediante DHCP. La Fig.~\ref{fig:movil}(c), de las 14:41:53, muestra una solicitud RADIUS recibida, pero el éxito de la autenticación se comprueba en el registro de Hostapd.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{movil_peap.png}\\[-1pt]
+{\footnotesize (a) PEAP: autenticación exitosa y confirmación DHCP.}\\[4pt]
+\includegraphics[width=\linewidth]{movil_tls.png}\\[-1pt]
+{\footnotesize (b) EAP-TLS: autenticación exitosa y confirmación DHCP.}\\[4pt]
+\includegraphics[width=\linewidth]{movil_radius_peticion.png}\\[-1pt]
+{\footnotesize (c) Solicitud recibida por el servidor RADIUS.}
+\caption{Extractos de los registros de Hostapd y Dnsmasq durante las conexiones del Galaxy Note9 al AP físico.}
+\label{fig:movil}
+\end{figure}
+
+En el tercer escenario se registraron inicialmente mensajes \texttt{Connection refused} de la comunicación con RADIUS. Después de la incidencia, el teléfono completó EAP tipo 13 (TLS), el intercambio de claves y volvió a recibir 10.77.0.32. La Fig.~\ref{fig:movil} confirma ambos accesos legítimos. La coincidencia de dirección IP se debe a que las dos conexiones pertenecen a la misma red DHCP, no a que los métodos de autenticación sean equivalentes.
+
+En la captura final no se muestran los indicadores MFPC/MFPR ni el estado MFP de la estación física. Por tanto, la autenticación EAP-TLS del teléfono está comprobada, pero la prueba directa de negociación PMF corresponde al montaje virtual (Figs.~\ref{fig:eaptls} y \ref{fig:pmf}). Tampoco se midió potencia anómala ni detección simultánea de dos AP físicos con Kismet.
+
+La Tabla~\ref{tab:92} sintetiza las diferencias observadas entre los escenarios antes y después de la remediación.
+\begin{table}[H]\centering\caption{Evil Twin antes y después de la remediación (Cuadro 9.2).}\label{tab:92}\small
+\begin{tabularx}{\linewidth}{L{3.15cm} L{2.35cm} L{3.0cm} Y}\toprule
+Escenario & ¿Se asocia al AP no autorizado? & ¿Credenciales? & Evidencia\\\midrule
+PEAP sin validación de CA & Asociación inicial reportada. & Material MSCHAPv2 registrado; recuperación de una credencial experimental comprobada. & Fig.~\ref{fig:mschap}: registro virtual y estado final físico.\\
+PEAP con CA explícita & Asociación inicial; no completa EAP ante certificado no confiable. & No se completa la fase interna. & Fig.~\ref{fig:ca}; acceso legítimo físico en Fig.~\ref{fig:movil}(a).\\
+EAP-TLS + PMF obligatorio & No se acredita autenticación válida ante el AP no autorizado. & Sin intercambio de contraseña MSCHAPv2. & Figs.~\ref{fig:eaptls}--\ref{fig:negativas}; EAP-TLS físico en Fig.~\ref{fig:movil}(b).\\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Valoración de riesgos y plan priorizado}
+\subsection{Paso 5: hardening}
+La Tabla~\ref{tab:91} incluye las condiciones solicitadas por el manual. PSK débil, WPS activo y sondeos privados se consideran riesgos potenciales, no hallazgos verificados específicamente en MP7b. La ausencia de validación en PEAP es el hallazgo central; PMF se estudió mediante sus configuraciones y pruebas de compatibilidad.
+\begin{table}[H]\centering\caption{Vulnerabilidades y contramedidas (Cuadro 9.1).}\label{tab:91}\small
+\begin{tabularx}{\linewidth}{L{3.4cm} Y Y}\toprule
+Vulnerabilidad & Riesgo & Contramedida\\\midrule
+PSK débil & Compromiso de clave compartida. & EAP-TLS en corporativo; SAE en IoT compatible.\\
+Solo WPA2 & Dependencia de mecanismos heredados. & Migración progresiva a WPA3.\\
+PMF desactivado & Interrupción de asociaciones. & PMF obligatorio.\\
+WPS activo & Exposición del proceso de incorporación. & Deshabilitar WPS.\\
+Probe requests privados & Exposición de redes conocidas. & Revisar perfiles y conexión automática.\\
+Sin segmentación VLAN & Acceso lateral. & VLAN y filtrado entre segmentos.\\
+Sin WIDS & Detección tardía. & Inventario y monitoreo continuo.\\
+PEAP sin CA & Exposición de autenticación. & Validar CA y dominio; migrar a EAP-TLS.\\\bottomrule
+\end{tabularx}\end{table}
+
+\subsection{Valoración CVSS v3.1}
+Se estimó la severidad de dos configuraciones inseguras mediante CVSS v3.1 \cite{cvss}; no se trata de CVE de las herramientas. En ambos casos se supone acceso adyacente (AV:A), baja complejidad (AC:L), ausencia de privilegios (PR:N) y alcance sin cambios (S:U). Para PEAP se supone participación del usuario al conectar (UI:R) y posible acceso interno con la identidad comprometida (C:H, I:H, A:N). Para ausencia de PMF se considera una asociación establecida, sin interacción adicional (UI:N) e impacto potencial en disponibilidad (C:N, I:N, A:H). Los impactos son hipótesis para priorizar, no daños observados en el laboratorio. Con alcance sin cambios, se aplicó la ecuación base de FIRST: redondeo superior a un decimal de la suma de Impacto y Explotabilidad, limitada a 10.
+\begin{table}[H]\centering\caption{Valoración CVSS y remediación priorizada.}\label{tab:cvss}\small
+\begin{tabularx}{\linewidth}{L{3.1cm} Y c L{3.0cm}}\toprule
+Hallazgo & Vector CVSS v3.1 & Base & Acción prioritaria\\\midrule
+Validación incorrecta PEAP & \texttt{CVSS:3.1/AV:A/AC:L/}\newline\texttt{PR:N/UI:R/S:U/C:H/}\newline\texttt{I:H/A:N} & 7.3 & Alta: perfiles validados en 7 días.\\
+Asociación sin PMF & \texttt{CVSS:3.1/AV:A/AC:L/}\newline\texttt{PR:N/UI:N/S:U/C:N/}\newline\texttt{I:N/A:H} & 6.5 & Media: PMF obligatorio en 7 días.\\\bottomrule
+\end{tabularx}\end{table}
+La puntuación depende de las hipótesis de impacto, interacción y permisos; se debe recalcular si cambian las condiciones de la organización. El plan ABET define responsables, criterios de aceptación y plazos.
+
+\section{Plan de Seguridad ABET-SO2}
+\subsection{PI 2.1: Identificación de requerimientos y necesidades}
+Se considera una red institucional de referencia, no una auditoría del campus, con 60 usuarios corporativos, invitados y equipos IoT. Los estudiantes y el personal requieren acceso confiable a servicios académicos; TI requiere identidad individual, inventario y continuidad; los invitados necesitan Internet sin acceso a recursos internos. El inventario de la Tabla~\ref{tab:activos} distingue activos del laboratorio de elementos proyectados.
+
+\begin{table}[H]\centering\caption{Inventario de activos y criticidad.}\label{tab:activos}\small
+\begin{tabularx}{\linewidth}{L{2.7cm}L{4.4cm}cY}\toprule
+Activo & Identificación & Criticidad & Justificación\\\midrule
+RADIUS/PKI & 172.28.50.10 / radius.lab & Alta & Autenticación y confianza.\\
+AP legítimo & Lab-MP7b; 02:00:00:00:00:00; AP físico wlan0 & Alta & Acceso a servicios.\\
+Clientes & Radios virtuales y Galaxy Note9 & Alta & Identidad y datos del usuario.\\
+WIDS & Kismet / monitor virtual & Media & Detección y respuesta.\\
+IoT e invitados & Segmentos proyectados & Media/baja & Acceso limitado y aislamiento.\\\bottomrule
+\end{tabularx}\end{table}
+El BSSID de prueba 02:00:00:00:01:00 se registró como no autorizado. La Tabla~\ref{tab:req} traduce los hallazgos en requisitos verificables. Los umbrales son objetivos de diseño, no mediciones obtenidas.
+
+\begin{table}[H]\centering\caption{Requisitos y criterios de aceptación.}\label{tab:req}\small
+\begin{tabularx}{\linewidth}{L{1cm}L{3.05cm}Y}\toprule
+ID & Necesidad / riesgo & Criterio propuesto de aceptación\\\midrule
+R1 & Evil Twin / identidad & 100\,\% de perfiles corporativos validan CA y nombre; EAP-TLS individual.\\
+R2 & Tramas de gestión & PMF obligatorio en 100\,\% de AP y clientes corporativos compatibles.\\
+R3 & Acceso lateral & Invitados e IoT aislados por VLAN y firewall; acceso solo según política.\\
+R4 & AP no inventariado & Inventario actualizado; alertas de BSSID desconocido en menos de 60 s.\\
+R5 & PKI / continuidad & Certificados individuales vigentes y revocables; AAA redundante, disponibilidad objetivo 99.5\,\%.\\
+R6 & Configuración innecesaria & WPS deshabilitado, perfiles administrados y revisión diaria de alertas.\\\bottomrule
+\end{tabularx}\end{table}
+R1 y R5 protegen la confidencialidad e integridad de las identidades; R2 y R5 contribuyen a disponibilidad; R3 limita el impacto y R4--R6 favorecen supervisión y respuesta.
+
+\subsection{PI 2.2: Alcance y restricciones}
+El diseño cubre acceso corporativo, visitantes, IoT, AAA y WIDS; quedan fuera del estudio experimental la cobertura del campus, el dimensionamiento de radio bajo carga y la disponibilidad real de producción.
+
+\textbf{Técnicas:} el soporte WPA3, PMF y EAP-TLS depende de hardware y firmware. La prueba física verifica un teléfono compatible con los métodos EAP, pero no representa todos los dispositivos. Se prevé una transición segregada y reutilización de FreeRADIUS.
+
+\textbf{Económicas:} cuatro AP de USD 180 (USD 720, amortizados en 36 meses: USD 20/mes), operación y vigilancia USD 30/mes, PKI y respaldo USD 15/mes y contingencia USD 10/mes: USD 75/mes (USD 900/año). FreeRADIUS no añade costo de licencia en esta hipótesis. Una interrupción hipotética de cuatro horas para 60 usuarios a USD 8/h, más USD 1000 de recuperación, supondría USD 2920. Son supuestos de comparación, no costos reales ni una estimación de probabilidad.
+
+\textbf{Sociales y culturales:} la incorporación de certificados implica capacitación y soporte; perfiles en español, distribución administrada y acceso separado para invitados reducen fricción sin relajar la seguridad corporativa. \textbf{Medioambientales:} reutilizar el servidor evita equipos redundantes innecesarios; una carga adicional continua de 100 W consumiría $0.1(24)(365)=876$ kWh/año. Se recomienda medir consumo y gestionar responsablemente los equipos reemplazados.
+
+\subsection{PI 2.3: Evaluación de alternativas}
+La Tabla~\ref{tab:94} compara cinco alternativas. Los costos son supuestos mensuales de diseño bajo el mismo escenario; WPA3-Personal SAE no reemplaza la identidad individual de IEEE 802.1X en corporativo.
+\begin{table}[H]\centering\caption{Alternativas de seguridad Wi-Fi (Cuadro 9.4).}\label{tab:94}\small
+\begin{tabularx}{\linewidth}{L{3.1cm}L{1.6cm}L{1.4cm}YY}\toprule
+Alternativa & Seguridad & USD/mes & Impacto en usuario & Recomendación\\\midrule
+WPA2-PSK robusta & Media & 15 & Clave compartida, acceso sencillo. & No para corporativo; sin identidad individual.\\
+WPA2-Enterprise PEAP & Media-alta & 50 & Usuario y clave; requiere validar servidor. & Transición.\\
+WPA3-Personal SAE + PMF & Alta & 35 & Clave compartida, compatibilidad variable. & Segmentos compatibles.\\
+WPA3-Enterprise EAP-TLS & Alta & 140 & Incorporación de certificados. & Objetivo corporativo.\\
+Híbrida segmentada & Alta & 75 & Perfil por dispositivo; mayor gestión. & Recomendada.\\\bottomrule
+\end{tabularx}\end{table}
+Para justificar la elección se ponderaron identidad (I, 30\,\%), PMF corporativo (P, 20\,\%), compatibilidad (C, 20\,\%), costo (E, 15\,\%) y facilidad operativa (O, 15\,\%). Las calificaciones de 1 a 5 son juicios de diseño: 5 es la condición más favorable. Para PSK y PEAP se asumió PMF opcional durante la transición. La valoración de identidad y PMF se limita al acceso corporativo; una red separada para dispositivos legados no se puntúa como corporativo protegido. Se calculó $S_i=\sum_j w_j r_{ij}$.
+
+\begin{table}[H]\centering\caption{Matriz de decisión ponderada; escala 1--5.}\label{tab:matriz}\small
+\begin{tabularx}{\linewidth}{Yccccc c}\toprule
+Alternativa & I & P & C & E & O & $S_i$\\\midrule
+WPA2-PSK & 1 & 2 & 5 & 5 & 4 & 3.05\\
+WPA2-Enterprise PEAP & 3 & 3 & 4 & 4 & 3 & 3.35\\
+WPA3-Personal SAE & 2 & 5 & 3 & 4 & 4 & 3.40\\
+WPA3-Enterprise EAP-TLS & 5 & 5 & 3 & 2 & 2 & 3.70\\
+\textbf{Híbrida segmentada} & 5 & 5 & 5 & 3 & 3 & \textbf{4.40}\\\bottomrule
+\end{tabularx}\end{table}
+La Tabla~\ref{tab:matriz} favorece la alternativa híbrida: conserva los controles de identidad y PMF en corporativo y admite una transición sin debilitarlo. WPA2-PSK y SAE son económicos, pero no autentican individualmente; PEAP conserva el riesgo de perfiles mal configurados; WPA3-Enterprise exclusivo es riguroso, aunque menos compatible y más costoso en el escenario considerado. La ponderación deberá revisarse si cambian presupuesto o población de clientes.
+
+\subsection{PI 2.4: Desarrollo con estándares}
+Se propone WPA3-Enterprise en modo de seguridad de 128 bits, autenticación IEEE 802.1X \cite{dot1x}, EAP-TLS, CCMP-128 y PMF obligatorio en equipos compatibles. WPA2-Enterprise con CCMP-128 quedaría limitado a una transición segregada. La PKI tendrá certificados individuales de un año, renovación iniciada 30 días antes del vencimiento y revocación mediante CRL/OCSP \cite{pki,ocsp}. Se plantea RADIUS redundante \cite{radius} y rotación semestral de secretos NAS-RADIUS o inmediata ante compromiso. Los registros se revisarán diariamente; se propone alerta de BSSID no inventariado en menos de 60 s y revisión de eventos de desconexión, discrepancias RSN y fallos repetidos de autenticación.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[n/.style={draw,align=center,font=\small,minimum height=0.75cm,text width=2.7cm}]
+\node[n,text width=4cm] (r) at (0,2.6) {FreeRADIUS / PKI};
+\node[n,text width=4cm] (s) at (0,1.3) {Switch / Firewall};
+\node[n] (a) at (-4.8,-0.2) {VLAN 10\\Corporativo};
+\node[n] (b) at (-1.67,-0.2) {VLAN 20\\Invitados};
+\node[n] (c) at (1.67,-0.2) {VLAN 30\\IoT};
+\node[n] (d) at (4.8,-0.2) {VLAN 200\\Gestión};
+\node[n,text width=4cm] (w) at (0,-1.6) {WIDS / Registro de eventos};
+\draw (r)--(s);\foreach \v in {a,b,c,d}{\draw (s.south)--(0,0.65)-|(\v.north);}
+\draw[dashed] (a.south)|-(w.west);\draw[dashed] (d.south)|-(w.east);
+\end{tikzpicture}
+\caption{Arquitectura propuesta; no implementada en MP7b.}\label{fig:abet}
+\end{figure}
+La Fig.~\ref{fig:abet} separa corporativo (servicios internos autorizados), invitados (solo Internet), IoT (destinos necesarios) y gestión (administradores). El firewall controla el tráfico entre segmentos conforme a IEEE 802.1Q e ISO/IEC 27001 \cite{dot1q,iso}. La Tabla~\ref{tab:95} concreta medidas, plazos y referencias. TI administra RADIUS, PKI y perfiles; Redes aplica PMF, VLAN y firewall; SOC supervisa el WIDS, verifica cumplimiento de los umbrales de R4 y registra incidentes.
+\begin{table}[H]\centering\caption{Plan de hardening con estándares (Cuadro 9.5).}\label{tab:95}\small
+\begin{tabularx}{\linewidth}{Y L{3.2cm} L{1.4cm} Y}\toprule
+Medida & Estándar & Plazo & Riesgo mitigado\\\midrule
+Validar CA y dominio (R1) & RFC 5280 / NIST 800-153 & 7 días & Servidor no confiable.\\
+Exigir PMF (R2) & IEEE 802.11w & 7 días & Tramas robustas no protegidas.\\
+Deshabilitar WPS (R6) & NIST 800-153 & 7 días & Exposición innecesaria.\\
+Migrar a EAP-TLS (R1) & RFC 5216 / IEEE 802.1X & 15 días & Credenciales reutilizables.\\
+Segmentar VLAN y firewall (R3) & IEEE 802.1Q / ISO 27001 & 30 días & Acceso lateral.\\
+Desplegar WIDS (R4) & NIST 800-153 & 30 días & Detección tardía.\\
+Migrar a WPA3-Enterprise & IEEE 802.11 / Wi-Fi Alliance & 30 días & Configuraciones heredadas.\\
+Automatizar PKI (R5) & RFC 5280 / RFC 6960 & 45 días & Certificados comprometidos.\\\bottomrule
+\end{tabularx}\end{table}
+
+La aceptación del diseño exige revisar el inventario de perfiles y certificados, confirmar estados EAP y PMF en clientes autorizados, comprobar aislamiento entre segmentos mediante conectividad autorizada y registrar el tiempo de detección de anomalías de prueba. Estos criterios corresponden al diseño institucional y no se declaran medidos en MP7b.
+
+\section{Preguntas de análisis}
+\noindent\textbf{P1. KARMA y MANA.} KARMA se relaciona con las solicitudes dirigidas de descubrimiento de redes guardadas; MANA amplía ese comportamiento mediante gestión adaptativa de la información de descubrimiento. Ambas explotan decisiones de conexión automática. No se ejecutaron como pruebas independientes.
+
+\noindent\textbf{P2. PEAP sin validación.} TLS cifra el canal, pero sin autenticar al servidor puede establecerse con una entidad no autorizada; el extremo del túnel accede a la información interna.
+
+\noindent\textbf{P3. Datos de Hostapd-wpe.} El registro contiene identidad y material de reto/respuesta MSCHAPv2, no una contraseña en texto claro. La evaluación offline de la credencial de prueba se documentó en la Fig.~\ref{fig:mschap}(b).
+
+\noindent\textbf{P4. Detección.} Se observaron BSSID no inventariado, SSID duplicado y diferencias RSN. Los identificadores y características anunciadas pueden ser imitados; conviene correlacionar inventario, sensores y registros de autenticación.
+
+\noindent\textbf{P5. EAP-TLS.} La autenticación mutua no utiliza una contraseña MSCHAPv2. Exige gestionar emisión, renovación y revocación de certificados y proteger las claves privadas.
+
+\noindent\textbf{P6. Disponibilidad con PMF.} Permanecen las amenazas de interferencia radioeléctrica, saturación del medio y eventos previos al establecimiento de claves. PMF no garantiza disponibilidad absoluta.
+
+\noindent\textbf{P7. MITRE ATT\&CK.} Evil Twin corresponde a T1557.004 y la recuperación offline de contraseñas se relaciona con T1110.002. Son relevantes la segmentación (M1030), restricción de acceso (M1035) y protección criptográfica (M1041), complementadas por autenticación mutua y monitoreo \cite{mitre}.
+
+
+\section{Discusión y conclusiones}
+La exposición de material MSCHAPv2 muestra que cifrar un túnel no sustituye la validación de identidad. La comprobación de CA y dominio detuvo la autenticación antes de que concluyera la fase interna. En la prueba física se registró una recuperación de una credencial ficticia en seis segundos totales, pero ese tiempo no permite estimar la resistencia de las contraseñas de una red institucional.
+
+La conexión del Galaxy Note9 mediante PEAP y EAP-TLS confirmó que la infraestructura AAA implementada en Docker es utilizable sobre un enlace Wi-Fi físico. La autenticación EAP-TLS evita depender de una contraseña MSCHAPv2, mientras que PMF obligatorio protege determinadas tramas de gestión. Este último control se verificó directamente en las asociaciones virtuales; la captura final del teléfono demuestra autenticación y DHCP, pero no incluye el estado de PMF.
+
+La solución institucional requiere tanto controles técnicos como gestión: perfiles distribuidos correctamente, certificados individuales, inventario actualizado, segmentación y vigilancia mediante WIDS. El montaje no representa una auditoría completa de cobertura o capacidad de una red de campus; será necesario evaluar esos parámetros con sensores físicos distribuidos y clientes de características distintas.
+
+
+\section{Trazabilidad y contribuciones}
+La bitácora completa de los registros disponibles se presenta en el Anexo B (Tabla~\ref{tab:bitacora}). Se conserva la separación entre etapas virtual y física y se omiten valores de autenticación sensibles. La autorización docente y las condiciones del alcance deben quedar respaldadas por el registro del grupo.
+\subsection{Contribución de cada integrante}
+La Tabla~\ref{tab:contribucion} recoge la distribución igualitaria de participación y las descripciones de los aportes, que deben ser confirmadas por el grupo. A cada integrante le corresponde un tercio del total (33.33\,\% aproximado); el 100\,\% indicado corresponde al total sin redondear.
+\begin{table}[H]\centering\caption{Participación del Grupo 2.}\label{tab:contribucion}\small
+\begin{tabularx}{\linewidth}{L{3.0cm}Yc}\toprule
+Integrante & Actividades concretas realizadas & Participación\\\midrule
+Marcos Japa & Implementación y comprobaciones de MP7b, adaptación al cliente móvil y preparación del informe. & \porcMarcos\\
+Eddison Espadero & \aporteEddison & \porcEddison\\
+Alfredo Tuza & \aporteAlfredo & \porcAlfredo\\\midrule
+\textbf{Total acordado} & & \textbf{100\,\%}\\\bottomrule
+\end{tabularx}\end{table}
+% Confirmar con los integrantes que las descripciones reflejan sus aportes reales, especialmente la descripción propuesta para Alfredo.
+
+\section*{Reconocimientos}
+Se agradece el apoyo de ChatGPT (OpenAI) como herramienta de asistencia durante el desarrollo de la práctica. Se utilizó para comprender el escenario Evil Twin, orientar la resolución de dificultades técnicas, interpretar resultados y mejorar la organización y redacción del informe en LaTeX. Las explicaciones y los resultados incorporados al documento se contrastaron con las salidas de terminal, los registros de autenticación y las capturas obtenidas en el laboratorio.
+
+\begin{thebibliography}{00}
+\bibitem{manual} Universidad de Cuenca, \textit{Manual de Prácticas: Redes Inalámbricas (INGE-00100)}, cap. 9, MP7b, 2026.
+\bibitem{wifi} IEEE, \textit{Wireless LAN Medium Access Control (MAC) and Physical Layer (PHY) Specifications}, IEEE Std 802.11-2020, 2020.
+\bibitem{eap} B. Aboba et al., ``Extensible Authentication Protocol (EAP),'' RFC 3748, 2004.
+\bibitem{tls} D. Simon, B. Aboba y R. Hurst, ``The EAP-TLS Authentication Protocol,'' RFC 5216, 2008.
+\bibitem{radius} C. Rigney et al., ``Remote Authentication Dial In User Service (RADIUS),'' RFC 2865, 2000.
+\bibitem{nist} NIST, \textit{Guidelines for Securing Wireless Local Area Networks (WLANs)}, SP 800-153, 2012.
+\bibitem{mitre} MITRE, ATT\&CK, ``Evil Twin (T1557.004).'' \url{https://attack.mitre.org/techniques/T1557/004/}.
+\bibitem{cvss} FIRST, \textit{Common Vulnerability Scoring System v3.1: Specification Document}, 2019. \url{https://www.first.org/cvss/v3.1/specification-document}.
+\bibitem{pki} D. Cooper et al., ``Internet X.509 Public Key Infrastructure Certificate and CRL Profile,'' RFC 5280, 2008.
+\bibitem{dot1x} IEEE, \textit{Port-Based Network Access Control}, IEEE Std 802.1X-2020.
+\bibitem{dot1q} IEEE, \textit{Bridges and Bridged Networks}, IEEE Std 802.1Q-2022.
+\bibitem{ocsp} S. Santesson et al., \textit{X.509 Internet Public Key Infrastructure Online Certificate Status Protocol -- OCSP}, RFC 6960, 2013.
+\bibitem{iso} ISO/IEC 27001:2022, \textit{Information Security Management Systems -- Requirements}, 2022.
+\end{thebibliography}
+\clearpage
+\section*{Anexo A. Evidencias complementarias de remediación}
+Las capturas siguientes corresponden a las comprobaciones negativas y al registro de tramas en el entorno virtual. No constituyen por sí solas una demostración de continuidad de la conexión después de los eventos de desautenticación.
+\begin{figure}[H]\centering
+\includegraphics[width=0.98\linewidth,height=2.6cm,keepaspectratio]{rechazo_pmf.png}\\[-1pt]{\footnotesize (a) Cliente sin PMF.}\\[3pt]
+\includegraphics[width=0.98\linewidth,height=2.2cm,keepaspectratio]{rechazo_clave.png}\\[-1pt]{\footnotesize (b) Cliente sin clave privada.}
+\caption{Pruebas negativas de los dos mecanismos de defensa.}\label{fig:negativas}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{deauth_captura.png}
+\caption{Tramas de desautenticación registradas en la evaluación virtual.}\label{fig:final}
+\end{figure}
+
+\section*{Anexo B. Bitácora experimental}
+Fechas y horas locales según las capturas disponibles. Se mantiene el material sensible fuera del documento de entrega. La autorización y los registros originales depurados se deben conservar conforme a las directrices del laboratorio.
+
+\begin{table}[H]\centering\caption{Bitácora de evidencias del laboratorio.}\label{tab:bitacora}\small
+\begin{tabularx}{\linewidth}{L{3.4cm}L{2.3cm}Y}\toprule
+Fecha / hora local & Entorno & Actividad, resultado y evidencia\\\midrule
+04 y 11/12/2026 & Virtual & Infraestructura, PEAP y EAP-TLS; Fig.~\ref{fig:base}, Fig.~\ref{fig:eaptls}, Fig.~\ref{fig:kismet}.\\
+13/12/2026 16:36:46 & Virtual & Registro MSCHAPv2, Fig.~\ref{fig:mschap}(a).\\
+13/12/2026 16:43--16:52 & Virtual & Rechazo TLS y registro de desautenticación, Figs.~\ref{fig:ca}, \ref{fig:final}.\\
+15/12/2026 14:38:11--14:38:17 & Físico & Estado final de evaluación offline, 1/1; Fig.~\ref{fig:mschap}(b).\\
+15/12/2026 14:40--14:41 & Físico & PEAP y asignación 10.77.0.32; solicitud AAA; Fig.~\ref{fig:movil}(a, c).\\
+15/12/2026 14:45 & Físico & EAP-TLS y DHCP tras incidencia AAA; Fig.~\ref{fig:movil}(b).\\\bottomrule
+\end{tabularx}\end{table}
+
+\noindent\textbf{Registro de autorización y alcance:} \registroAutorizacion.
+\noindent\textbf{Repositorio del grupo:} \repoGrupo.
+\end{document}
